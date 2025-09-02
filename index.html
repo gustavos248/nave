@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desvio Espacial</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            /* Adiciona a imagem de fundo de uma galáxia */
+            background-image: url('https://starwalk.space/gallery/images/what-is-space/1920x1080.jpg');
+            background-size: cover;
+            background-attachment: fixed;
+            background-position: center;
+        }
+
+        .game-container {
+            position: relative;
+            width: 300px;
+            height: 500px;
+            border: 2px solid #00ffff;
+            background-color: #0d0d1a;
+            overflow: hidden;
+            border-radius: 10px;
+            box-shadow: 0 0 20px #00ffff;
+        }
+
+        /* Estilos do jogo */
+        .spaceship {
+            width: 50px;
+            height: 75px;
+            background: linear-gradient(to top, #ccc, #fff);
+            border-radius: 50% 50% 10% 10%;
+            position: absolute;
+            bottom: 20px;
+            transition: left 0.1s linear;
+        }
+        
+        .spaceship::before {
+            content: '';
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 30px;
+            background-color: orange;
+            border-radius: 50%;
+            box-shadow: 0 0 15px red, 0 0 25px orange;
+        }
+        
+        .obstacle {
+            width: 30px;
+            height: 30px;
+            background-color: #555;
+            border-radius: 50%;
+            position: absolute;
+            top: 0;
+            box-shadow: 0 0 10px #bbb;
+        }
+        
+        #game-over-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-size: 2.5em;
+            text-shadow: 0 0 15px red;
+            visibility: hidden;
+        }
+
+        .controls {
+            margin-top: 20px;
+        }
+        
+        .controls button {
+            padding: 10px 20px;
+            font-size: 1.2em;
+            background-color: #00ffff;
+            border: none;
+            cursor: pointer;
+            text-transform: uppercase;
+            border-radius: 5px;
+            box-shadow: 0 0 10px #00ffff;
+        }
+        
+        .controls button:hover {
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container" id="game-area"></div>
+    
+    <div class="controls">
+        <button id="restart-button">Reiniciar</button>
+    </div>
+
+    <script>
+        const gameArea = document.getElementById('game-area');
+        const restartButton = document.getElementById('restart-button');
+        
+        let spaceship;
+        let scoreElement;
+        let gameOverMessage;
+        
+        let spaceshipX = 125;
+        let score = 0;
+        let obstacles = [];
+        let gameLoopId;
+        let gameRunning = false;
+        let keysPressed = {};
+        
+        const OBSTACLE_SPEED = 2;
+        const SPACESHIP_SPEED = 5;
+        let currentObstacleSpeed = OBSTACLE_SPEED;
+        let lastSpeedIncreaseScore = 0;
+        
+        function startGame() {
+            gameRunning = true;
+            score = 0;
+            spaceshipX = 125;
+            keysPressed = {};
+            currentObstacleSpeed = OBSTACLE_SPEED;
+            lastSpeedIncreaseScore = 0;
+            
+            // Remove todos os elementos do jogo anterior
+            gameArea.innerHTML = '';
+            obstacles = [];
+
+            // Cria os elementos do jogo com JavaScript
+            scoreElement = document.createElement('div');
+            scoreElement.id = 'score';
+            scoreElement.style.position = 'absolute';
+            scoreElement.style.top = '10px';
+            scoreElement.style.left = '10px';
+            scoreElement.style.fontSize = '1.5em';
+            scoreElement.style.textShadow = '0 0 5px #fff';
+            scoreElement.innerText = `Pontos: ${score}`;
+            gameArea.appendChild(scoreElement);
+            
+            gameOverMessage = document.createElement('div');
+            gameOverMessage.id = 'game-over-message';
+            gameOverMessage.style.visibility = 'hidden';
+            gameOverMessage.innerText = 'Fim de Jogo!';
+            gameArea.appendChild(gameOverMessage);
+
+            spaceship = document.createElement('div');
+            spaceship.id = 'spaceship';
+            spaceship.classList.add('spaceship');
+            spaceship.style.left = `${spaceshipX}px`;
+            gameArea.appendChild(spaceship);
+            
+            restartButton.style.display = 'none';
+
+            // Inicia o loop do jogo
+            gameLoopId = requestAnimationFrame(gameLoop);
+            
+            // Cria obstáculos a cada 1.5 segundos
+            setInterval(createObstacle, 1500);
+        }
+
+        function createObstacle() {
+            if (!gameRunning) return;
+            const obstacle = document.createElement('div');
+            obstacle.classList.add('obstacle');
+            obstacle.style.left = `${Math.random() * (270)}px`;
+            gameArea.appendChild(obstacle);
+            obstacles.push(obstacle);
+        }
+        
+        function updateObstacles() {
+            obstacles.forEach((obstacle, index) => {
+                const obstacleY = parseInt(obstacle.style.top) || 0;
+                obstacle.style.top = `${obstacleY + currentObstacleSpeed}px`;
+                
+                // Remove obstáculos que saem da tela
+                if (obstacleY > 500) {
+                    obstacle.remove();
+                    obstacles.splice(index, 1);
+                    score++;
+                    scoreElement.innerText = `Pontos: ${score}`;
+
+                    // Aumenta a dificuldade a cada 10 pontos
+                    if (score > 0 && score % 10 === 0 && score > lastSpeedIncreaseScore) {
+                        currentObstacleSpeed += 0.5;
+                        lastSpeedIncreaseScore = score;
+                    }
+                }
+            });
+        }
+        
+        function checkCollision() {
+            const spaceshipRect = spaceship.getBoundingClientRect();
+            
+            obstacles.forEach(obstacle => {
+                const obstacleRect = obstacle.getBoundingClientRect();
+                
+                if (
+                    spaceshipRect.left < obstacleRect.right &&
+                    spaceshipRect.right > obstacleRect.left &&
+                    spaceshipRect.top < obstacleRect.bottom &&
+                    spaceshipRect.bottom > obstacleRect.top
+                ) {
+                    gameOver();
+                }
+            });
+        }
+        
+        function gameOver() {
+            gameRunning = false;
+            cancelAnimationFrame(gameLoopId);
+            gameOverMessage.style.visibility = 'visible';
+            restartButton.style.display = 'block';
+        }
+        
+        function updateSpaceshipPosition() {
+            if (keysPressed['ArrowLeft']) {
+                spaceshipX -= SPACESHIP_SPEED;
+            }
+            if (keysPressed['ArrowRight']) {
+                spaceshipX += SPACESHIP_SPEED;
+            }
+            // Mantém a nave dentro dos limites do jogo
+            spaceshipX = Math.max(0, Math.min(spaceshipX, 250));
+            spaceship.style.left = `${spaceshipX}px`;
+        }
+
+        function gameLoop() {
+            if (!gameRunning) return;
+            
+            updateObstacles();
+            updateSpaceshipPosition();
+            checkCollision();
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (gameRunning) {
+                keysPressed[e.key] = true;
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            if (gameRunning) {
+                keysPressed[e.key] = false;
+            }
+        });
+
+        restartButton.addEventListener('click', startGame);
+
+        window.onload = startGame;
+
+    </script>
+</body>
+</html>
